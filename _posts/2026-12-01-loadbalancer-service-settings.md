@@ -18,6 +18,13 @@ Kroxylicious 0.25.0 adds two options under `spec.loadBalancer.service`, tracked 
 
 This post explains what each option does, when you'd use it, and how to check its effect on your own cluster. A recorded demo is in the appendix.
 
+## Why tune them?
+
+The two options answer different questions a network admin might have:
+
+* **Do I need to know who is connecting?** By default, every connection appears to come from a node, not from the client. If you rely on client addresses for audit logs, troubleshooting, or filters that allow or deny clients by address, you need `externalTrafficPolicy: Local`.
+* **Do I want every node to be a way in?** By default, every node opens a port that leads to the proxy, bypassing the load balancer and anything you enforce there. If your load balancer doesn't need node ports, closing them removes that path and stops the Service using ports from the cluster's limited node-port range.
+
 ## How traffic reaches the proxy
 
 A Service of type `LoadBalancer` is more than a request for a cloud load balancer. By default, Kubernetes also:
@@ -61,7 +68,7 @@ With the default policy, `Cluster`, a node that receives traffic can forward it 
 
 ![Two panels. With the Cluster policy, a client connects through a node, kube-proxy rewrites the source address, and the Kroxylicious proxy sees the node's address. With the Local policy, kube-proxy forwards the connection unchanged and the proxy sees the client's address.](/assets/blog/images/loadbalancer-service-settings/external-traffic-policy.svg)
 
-The client's address matters for anything in the proxy that records or acts on it: connection logs, audit trails, and filters that make decisions based on where a client connects from. With `Cluster`, all of those see a node's address instead.
+If you write filters, the client's address is available from `FilterContext.clientAddress()` (from Kroxylicious 0.26.0). With `Cluster`, and no PROXY protocol in front of the proxy, it returns the node's address rather than the client's.
 
 To check it on your cluster, look at the source address of a client connection from the proxy's side. With `Cluster` it is an address belonging to the node; with `Local` it is the client's own address.
 
@@ -72,7 +79,7 @@ To check it on your cluster, look at the source address of a client connection f
 
 ## allocateLoadBalancerNodePorts: close the side door
 
-By default, Kubernetes opens a node port on every node for each port of a `LoadBalancer` Service. Anyone who can reach a node can connect to that port and reach the proxy without going through the load balancer at all.
+By default, Kubernetes opens a node port on every node for each port of a `LoadBalancer` Service.
 
 Setting `allocateLoadBalancerNodePorts: false` tells Kubernetes not to open those ports. Only use it with a load balancer that doesn't need them, for example one that sends traffic straight to the pod IPs. If your load balancer relies on node ports, turning them off cuts it off from the proxy.
 
